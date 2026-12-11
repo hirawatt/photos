@@ -1,5 +1,3 @@
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
 import { clsx } from 'clsx/lite';
 import {
   BASE_URL,
@@ -31,6 +29,9 @@ import Script from 'next/script';
 import { LAYOUT_CLASS_SHELL_X } from '@/app/layout-metrics';
 
 import '../tailwind.css';
+
+const CLOUDFLARE_WEB_ANALYTICS_TOKEN =
+  process.env.CLOUDFLARE_WEB_ANALYTICS_TOKEN;
 
 export const metadata: Metadata = {
   title: META_TITLE,
@@ -135,8 +136,15 @@ export default function RootLayout({
             <Footer />
           </div>
           <CommandK />
-          <Analytics debug={false} />
-          <SpeedInsights debug={false} />
+          {CLOUDFLARE_WEB_ANALYTICS_TOKEN && (
+            <Script
+              src="https://static.cloudflareinsights.com/beacon.min.js"
+              data-cf-beacon={JSON.stringify({
+                token: CLOUDFLARE_WEB_ANALYTICS_TOKEN,
+              })}
+              strategy="afterInteractive"
+            />
+          )}
           <PhotoEscapeHandler />
           <ToasterWithThemes />
         </StateProviders>

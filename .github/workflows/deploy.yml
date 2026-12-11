@@ -1,0 +1,77 @@
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token for Infisical auth (no stored secrets)
+
+env:
+  # Infisical project "photos" (slug photos-k-c-on)
+  INFISICAL_PROJECT_ID: 4b753ee9-5762-4f60-9d38-a62cb9720be4
+  CLOUDFLARE_ACCOUNT_ID: 1ec08bb41446b56feb7efe6ff70af272
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Zero stored secrets: GitHub OIDC -> Infisical machine identity.
+      # Requires repo variable INFISICAL_IDENTITY_ID (machine identity UUID,
+      # not a credential) — see docs/cloudflare.md.
+      - name: Authenticate with Infisical (OIDC)
+        uses: Infisical/auth-action@v1
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          domain: "https://app.infisical.com"
+          output-env-credential: true
+
+      # Inject prod env (incl. NEXT_PUBLIC_* for build and the Cloudflare
+      # API token) from Infisical into subsequent steps.
+      - name: Inject Infisical prod env (OIDC)
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          domain: "https://app.infisical.com"
+          env-slug: prod
+          project-slug: photos-k-c-on
+
+      - name: Install Infisical CLI
+        run: npm install -g @infisical/cli
+
+      - name: Build (OpenNext)
+        env:
+          NEXT_PUBLIC_GIT_COMMIT_SHA: ${{ github.sha }}
+        run: pnpm exec opennextjs-cloudflare build
+
+      # CLOUDFLARE_API_TOKEN comes from Infisical prod (injected above).
+      - name: Deploy Worker
+        run: pnpm exec opennextjs-cloudflare deploy -- --keep-vars
+
+      # Runtime secrets from Infisical (bulk upload, file shredded after)
+      - name: Sync Worker secrets from Infisical
+        run: |
+          infisical secrets-manager secrets export \
+            --projectId="$INFISICAL_PROJECT_ID" --env=prod --format=json \
+            > /tmp/secrets.json
+          pnpm exec wrangler secret bulk /tmp/secrets.json
+          shred -u /tmp/secrets.json || rm -f /tmp/secrets.json
