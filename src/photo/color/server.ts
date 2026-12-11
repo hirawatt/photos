@@ -7,8 +7,13 @@ import {
   Oklch,
   PhotoColorData,
 } from './client';
-import sharp from 'sharp';
+import {
+  convertImageToJpeg,
+  convertImageToPng,
+  isTooLargeForImagesBinding,
+} from '@/platforms/images';
 import { extractColors } from 'extract-colors';
+import { PNG } from 'pngjs';
 import { generateOpenAiImageQuery } from '@/platforms/openai';
 import { calculateColorSort } from './sort';
 import { fetchPhotoImageForManipulation } from '../storage';
@@ -34,22 +39,23 @@ const getImageForColorAnalysis = async (
   url: string,
   fileBytes?: ArrayBuffer,
 ): Promise<Buffer> => {
-  if (fileBytes) {
-    return sharp(fileBytes)
-      .rotate()
-      .resize({ width: IMAGE_WIDTH_COLOR, withoutEnlargement: true })
-      .jpeg()
-      .toBuffer();
-  }
-  return Buffer.from(await fetchPhotoImageForManipulation(url));
+  // Uploads over the Images binding limit fall back to the small
+  // manipulation derivative instead of the original bytes.
+  const bytes = fileBytes && !isTooLargeForImagesBinding(fileBytes)
+    ? fileBytes
+    : await fetchPhotoImageForManipulation(url);
+  return convertImageToJpeg(bytes, {
+    width: IMAGE_WIDTH_COLOR,
+    fit: 'scale-down',
+    quality: 80,
+  });
 };
 
 const getImageData = async (imageBuffer: Buffer) => {
-  const image = sharp(imageBuffer);
-  const { width, height } = await image.metadata();
-  const buffer = await image.ensureAlpha().raw().toBuffer();
+  const png = await convertImageToPng(imageBuffer);
+  const { data, width, height } = PNG.sync.read(png);
   return {
-    data: new Uint8ClampedArray(buffer.buffer),
+    data: new Uint8ClampedArray(data),
     width,
     height,
   };

@@ -9,9 +9,13 @@ allowBuilds:
   '@parcel/watcher': true
   '@tailwindcss/oxide': true
   '@vercel/speed-insights': true
+  ai: true
+  esbuild: true
   oxc-resolver: true
   sharp: true
+  skills: true
   unrs-resolver: true
+  workerd: true
 minimumReleaseAgeExclude:
   - '@ai-sdk/gateway@4.0.8 || 4.0.22 || 4.0.52 || 4.0.64 || 4.0.67 || 4.0.80 || 4.0.82 || 4.0.87 || 4.0.101 || 4.0.103 || 4.0.108 || 4.0.113 || 4.0.121 || 4.0.126 || 4.0.129 || 4.0.152 || 4.0.163'
   - '@ai-sdk/openai@4.0.5 || 4.0.47 || 4.0.50 || 4.0.67 || 4.0.71 || 4.0.82 || 4.0.89 || 4.0.99 || 4.0.102 || 4.0.130'

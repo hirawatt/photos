@@ -1,12 +1,16 @@
 {
-  "name": "exif-photo-blog",
+  "name": "photos",
   "scripts": {
-    "dev": "next dev",
+    "dev": "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=$POSTGRES_URL_NON_POOLING next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "test": "jest --watch --transformIgnorePatterns 'node_modules/(?!my-library-dir)/'",
-    "analyze": "ANALYZE=true next build --webpack"
+    "analyze": "ANALYZE=true next build --webpack",
+    "preview": "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=$POSTGRES_URL_NON_POOLING opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "packageManager": "pnpm@12.26.0",
   "dependencies": {
@@ -20,9 +24,7 @@
     "@radix-ui/react-visually-hidden": "^1.2.14",
     "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
-    "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.9.0",
-    "@vercel/speed-insights": "^2.1.1",
     "ai": "^7.1.1",
     "camelcase-keys": "^10.0.3",
     "clsx": "^2.1.1",
@@ -43,12 +45,12 @@
     "ol": "^10.11.0",
     "pg": "^8.23.1",
     "piexifjs": "^1.0.6",
+    "pngjs": "^7.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
     "react-openlayers": "^10.5.1",
     "sanitize-html": "^2.18.2",
-    "sharp": "^0.35.6",
     "sonner": "^2.0.8",
     "swr": "^2.5.1",
     "ts-exif-parser": "^0.2.2",
@@ -59,6 +61,7 @@
   "devDependencies": {
     "@next/bundle-analyzer": "16.5.0",
     "@next/eslint-plugin-next": "16.5.0",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@stylistic/eslint-plugin": "^6.0.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
@@ -69,6 +72,7 @@
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/piexifjs": "^1.0.0",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/sanitize-html": "^2.16.2",
@@ -80,8 +84,10 @@
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "postcss": "8.5.34",
+    "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
     "ts-node": "^10.9.2",
-    "typescript": "^6"
+    "typescript": "^6",
+    "wrangler": "^4.172.1"
   }
 }

@@ -1,30 +1,45 @@
 import { POSTGRES_SSL_ENABLED } from '@/app/config';
 import { removeParamsFromUrl } from '@/utility/url';
-import { Pool, QueryResultRow } from 'pg';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { Client, QueryResultRow } from 'pg';
 
-const pool = new Pool({
-  ...process.env.POSTGRES_URL && {
-    connectionString: removeParamsFromUrl(
-      process.env.POSTGRES_URL,
-      ['sslmode'],
-    ),
-  },
-  ...POSTGRES_SSL_ENABLED && { ssl: true },
-});
-
-// Without an 'error' listener, an idle client terminated by the database
-// provider (e.g. Neon suspending compute) emits an unhandled event on
-// the pool that takes down the whole Node process
-pool.on('error', error => {
-  console.error('Postgres pool error', { error });
-});
+// Workers has no long-lived pool: Hyperdrive pools connections globally,
+// so a fresh Client per query is cheap (Cloudflare-recommended pattern).
+// Outside Workers (scripts, tests, plain `next dev`) fall back to
+// POSTGRES_URL with a direct connection.
+const getConnectionTarget = () => {
+  try {
+    const { env } = getCloudflareContext();
+    const hyperdrive = (
+      env as { HYPERDRIVE?: { connectionString?: string } }
+    ).HYPERDRIVE;
+    if (hyperdrive?.connectionString) {
+      return { connectionString: hyperdrive.connectionString, ssl: false };
+    }
+  } catch {
+    // Not running in a Worker context
+  }
+  const url = process.env.POSTGRES_URL;
+  return url ? {
+    connectionString: removeParamsFromUrl(url, ['sslmode']),
+    ssl: POSTGRES_SSL_ENABLED,
+  } : {};
+};
 
 export type Primitive = string | number | boolean | undefined | null;
 
 export const query = async <T extends QueryResultRow = any>(
   queryString: string,
   values: Primitive[] = [],
-) => pool.query<T>(queryString, values);
+) => {
+  const client = new Client(getConnectionTarget());
+  try {
+    await client.connect();
+    return await client.query<T>(queryString, values);
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+};
 
 export const sql = <T extends QueryResultRow>(
   strings: TemplateStringsArray,

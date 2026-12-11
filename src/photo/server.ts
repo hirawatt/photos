@@ -9,7 +9,11 @@ import {
 } from '@/platforms/fujifilm/simulation';
 import { ExifData, ExifParserFactory } from 'ts-exif-parser';
 import { PhotoFormData } from './form';
-import sharp, { Sharp } from 'sharp';
+import {
+  convertImageToJpeg,
+  isTooLargeForImagesBinding,
+} from '@/platforms/images';
+import piexif from 'piexifjs';
 import {
   AUTO_GENERATE_LOCATIONS,
   GEO_PRIVACY_ENABLED,
@@ -118,7 +122,12 @@ export const extractImageDataFromBlobPath = async (
 
   try {
     if (fileBytes) {
-      const parser = ExifParserFactory.create(Buffer.from(fileBytes));
+      // Pass global explicitly: the factory otherwise evals to find it,
+      // which Workers disallows.
+      const parser = ExifParserFactory.create(
+        Buffer.from(fileBytes),
+        globalThis,
+      );
 
       // Data for form
       parser.enableBinaryFields(false);
@@ -265,36 +274,35 @@ const getLocationFormFieldsFromExif = async (
   }
 };
 
+// Binding output strips metadata (including GPS), so orientation is
+// applied to pixels via autoRotate. Returns undefined for inputs the
+// Images binding rejects (e.g. over 20MB) so callers can degrade.
 const generateBase64 = async (
   image: ArrayBuffer,
-  middleware?: (sharp: Sharp) => Sharp,
-) => 
-  // Metadata (including GPS) is stripped from output,
-  // so orientation must be applied to pixels
-  (middleware ? middleware(sharp(image).rotate()) : sharp(image).rotate())
-    .toFormat('jpeg', { quality: IMAGE_QUALITY_DEFAULT })
-    .toBuffer()
-    .then(data => `data:image/jpeg;base64,${data.toString('base64')}`);
+  options?: { width?: number; blur?: boolean },
+): Promise<string | undefined> =>
+  convertImageToJpeg(image, {
+    width: options?.width,
+    blur: options?.blur ? 4 : undefined,
+    saturation: options?.blur ? 1.15 : undefined,
+    quality: IMAGE_QUALITY_DEFAULT,
+  })
+    .then(data => `data:image/jpeg;base64,${data.toString('base64')}`)
+    .catch(() => undefined);
 
 const resizeImage = async (
   image: ArrayBuffer,
   width = IMAGE_WIDTH_DEFAULT,
-) => 
-  generateBase64(image, sharp => sharp
-    .resize(width),
-  );
+) =>
+  generateBase64(image, { width });
 
-const blurImage = async (image: ArrayBuffer) => 
-  generateBase64(image, sharp => sharp
-    .resize(IMAGE_WIDTH_BLUR)
-    .modulate({ saturation: 1.15 })
-    .blur(4),
-  );
+const blurImage = async (image: ArrayBuffer) =>
+  generateBase64(image, { width: IMAGE_WIDTH_BLUR, blur: true });
 
-export const getImageBase64FromUrl = async (url: string) => 
+export const getImageBase64FromUrl = async (url: string) =>
   fetch(decodeURIComponent(url))
     .then(res => res.arrayBuffer())
-    .then(buffer => generateBase64(buffer))
+    .then(async buffer => await generateBase64(buffer) ?? '')
     .catch(e => {
       console.log(`Error getting image base64 from URL (${url})`, e);
       return '';
@@ -305,7 +313,7 @@ export const resizeImageForPhotoUrl = async (
   width?: number,
 ) => 
   fetchPhotoImageForManipulation(url)
-    .then(buffer => resizeImage(buffer, width))
+    .then(async buffer => await resizeImage(buffer, width) ?? '')
     .catch(e => {
       console.log(`Error resizing image from URL (${url})`, e);
       return '';
@@ -313,7 +321,7 @@ export const resizeImageForPhotoUrl = async (
 
 export const blurImageForPhotoUrl = async (url: string) => 
   fetchPhotoImageForManipulation(url)
-    .then(buffer => blurImage(buffer))
+    .then(async buffer => await blurImage(buffer) ?? '')
     .catch(e => {
       console.log(`Error blurring image from URL (${url})`, e);
       return '';
@@ -324,40 +332,40 @@ export const resizeImageToBytes = async (
   width: number,
   quality = IMAGE_QUALITY_DEFAULT,
   withoutEnlargement?: boolean,
-) => 
-  sharp(image)
-    .rotate()
-    .keepIccProfile()
-    .resize({ width, withoutEnlargement })
-    .toFormat('jpeg', { quality })
-    .toBuffer();
+) => {
+  // Images binding rejects inputs over 20MB; derivatives for very large
+  // originals fall back to the original bytes (serving still optimizes
+  // via next/image).
+  if (isTooLargeForImagesBinding(image)) {
+    return Buffer.from(image);
+  }
+  return convertImageToJpeg(image, {
+    width,
+    quality,
+    fit: withoutEnlargement ? 'scale-down' : 'contain',
+  });
+};
 
-const GPS_NULL_STRING = '-';
-
-export const removeGpsData = async (image: ArrayBuffer) =>
-  sharp(image)
-    .withExifMerge({
-      IFD3: {
-        GPSMapDatum: GPS_NULL_STRING,
-        GPSLatitude: GPS_NULL_STRING,
-        GPSLongitude: GPS_NULL_STRING,
-        GPSDateStamp: GPS_NULL_STRING,
-        GPSDateTime: GPS_NULL_STRING,
-        GPSTimeStamp: GPS_NULL_STRING,
-        GPSAltitude: GPS_NULL_STRING,
-        GPSSatellites: GPS_NULL_STRING,
-        GPSAreaInformation: GPS_NULL_STRING,
-        GPSSpeed: GPS_NULL_STRING,
-        GPSImgDirection: GPS_NULL_STRING,
-        GPSDestLatitude: GPS_NULL_STRING,
-        GPSDestLongitude: GPS_NULL_STRING,
-        GPSDestBearing: GPS_NULL_STRING,
-        GPSDestDistance: GPS_NULL_STRING,
-        GPSHPositioningError: GPS_NULL_STRING,
-      },
-    })
-    .toFormat('jpeg', { quality: PRESERVE_ORIGINAL_UPLOADS ? 95 : 80 })
-    .toBuffer();
+// Losslessly strips the GPS IFD, preserving all other EXIF. Non-JPEG or
+// unreadable EXIF falls back to a re-encode, which drops all metadata.
+export const removeGpsData = async (image: ArrayBuffer) => {
+  try {
+    const jpeg = Buffer.from(image).toString('binary');
+    const exifObj = piexif.load(jpeg);
+    if (Object.keys(exifObj['GPS'] ?? {}).length === 0) {
+      return Buffer.from(image);
+    }
+    exifObj['GPS'] = {};
+    return Buffer.from(
+      piexif.insert(piexif.dump(exifObj), jpeg),
+      'binary',
+    );
+  } catch {
+    return convertImageToJpeg(image, {
+      quality: PRESERVE_ORIGINAL_UPLOADS ? 95 : 80,
+    });
+  }
+};
 
 // Prefer a custom title already given to matching recipe data
 export const getAutoRecipeTitle = async (
