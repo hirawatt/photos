@@ -12,7 +12,7 @@ for all configuration. GitHub repo: `hirawatt/photos`.
 | Worker | `photos` (`wrangler.jsonc`), custom domain at cutover |
 | Cloudflare account | `HTECH` (`1ec08bb41446b56feb7efe6ff70af272`) |
 | R2 photo bucket | `hirawat` (pre-existing; public `pub-*.r2.dev`) |
-| R2 cache bucket | `photos-cache` (OpenNext incremental cache) |
+| R2 cache bucket | `hirawat` bucket under `incremental-cache/` prefix (existing R2 token is scoped to this bucket; a separate `photos-cache` bucket was created but is unused) |
 | Hyperdrive | `photos-neon` (`95d671e983a84bd68b0a4fbfcb8df37e`) → Neon direct endpoint |
 | Neon project | `fragrant-dream-907555` (`aws-ap-southeast-1`, PG 15) |
 | Infisical project | `photos` (`4b753ee9-5762-4f60-9d38-a62cb9720be4`, slug `photos-k-c-on`), envs `dev`/`staging`/`prod` |
@@ -88,6 +88,14 @@ pnpm exec opennextjs-cloudflare build
 `POSTGRES_URL_NON_POOLING` as the local Hyperdrive connection string
 (points at the Neon dev DB). Compatibility date must stay ≥ 2025-10-01
 (older dates lack `WeakRef`, which breaks NextAuth page rendering).
+
+⚠️ OpenNext bakes build-time env into the worker bundle (and snapshots
+process env into Worker vars at deploy). Never build/deploy with a
+Vercel-pulled `.env.production.local` — its `[SENSITIVE]` placeholders
+for KV/OpenAI vars get baked in and break sign-in at runtime. Regenerate
+it from Infisical (`--env=prod --format=dotenv`) before prod builds, and
+stash `.env*` files away during `opennextjs-cloudflare deploy` so no
+plain vars are deployed (secrets come from `wrangler secret bulk`).
 
 ## Cutover checklist
 

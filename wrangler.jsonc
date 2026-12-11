@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
   "name": "photos",
+  "workers_dev": true,
   "routes": [{ "pattern": "photos.hirawat.in", "custom_domain": true }],
   "compatibility_date": "2025-10-01",
   "compatibility_flags": [
@@ -28,7 +29,9 @@
     },
     {
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
-      "bucket_name": "photos-cache"
+      // Same bucket as photos: existing R2 token is scoped to it.
+      // Cache keys live under the incremental-cache/ prefix.
+      "bucket_name": "hirawat"
     }
   ],
   "images": {

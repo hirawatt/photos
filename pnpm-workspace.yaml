@@ -12,6 +12,7 @@ allowBuilds:
   ai: true
   esbuild: true
   oxc-resolver: true
+  rclone.js: true
   sharp: true
   skills: true
   unrs-resolver: true
