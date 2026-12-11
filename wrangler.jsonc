@@ -2,8 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
   "name": "photos",
-  // Cutover: uncomment to attach the production domain (DNS handled by CF):
-  // "routes": [{ "pattern": "photos.hirawat.in", "custom_domain": true }],
+  "routes": [{ "pattern": "photos.hirawat.in", "custom_domain": true }],
   "compatibility_date": "2025-10-01",
   "compatibility_flags": [
     "nodejs_compat",

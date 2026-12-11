@@ -91,6 +91,11 @@ pnpm exec opennextjs-cloudflare build
 
 ## Cutover checklist
 
+Status 2026-12-11: executed via manual deploy from a workstation
+(Vercel builds frozen via `commandForIgnoringBuildStep=exit 0`).
+GitHub OIDC activation still pending — pushes to `main` fail the
+deploy workflow at the Infisical auth step until done.
+
 1. Complete the OIDC setup (above) and verify the workflow's Infisical
    injection on a manual `workflow_dispatch` run. Skip-listed vars (see
    Infisical section) stay absent by design.
